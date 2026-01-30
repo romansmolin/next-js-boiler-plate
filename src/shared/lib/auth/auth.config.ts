@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
 import { prisma } from '../database/prisma'
+import { sendWelcomeEmail } from '@/shared/lib/email/email.service'
 
 export const auth = betterAuth({
     database: prismaAdapter(prisma, {
@@ -22,6 +23,19 @@ export const auth = betterAuth({
     session: {
         expiresIn: 60 * 60 * 24 * 7, // 7 days
         updateAge: 60 * 60 * 24, // 1 day
+    },
+    databaseHooks: {
+        user: {
+            create: {
+                after: async (user) => {
+                    try {
+                        await sendWelcomeEmail(user.email)
+                    } catch (error) {
+                        console.error('Failed to send welcome email', error)
+                    }
+                },
+            },
+        },
     },
     secret: process.env.BETTER_AUTH_SECRET || 'fallback-secret-for-development',
     baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',

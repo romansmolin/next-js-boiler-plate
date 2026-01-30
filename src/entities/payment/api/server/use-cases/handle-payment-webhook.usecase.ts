@@ -6,6 +6,9 @@ import type { ICreditRepository } from '@/entities/credit/api/server/interfaces/
 import { AppError } from '@/shared/errors/app-error'
 import type { PaymentTokenStatus } from '../../../model/types'
 import { mapGatewayStatus } from './update-payment-from-return.usecase'
+import { DI_TOKENS } from '@/shared/lib/di/tokens'
+import type { IUserRepository } from '@/entities/user/api/server/interfaces/user-repository.interface'
+import { sendCreditsPurchaseEmail } from '@/shared/lib/email/email.service'
 
 const SECURE_PROCESSOR_PUBLIC_KEY = process.env.SECURE_PROCESSOR_PUBLIC_KEY
 
@@ -40,6 +43,7 @@ export class HandlePaymentWebhookUseCase {
     constructor(
         @inject('IPaymentTokenRepository') private paymentTokenRepo: IPaymentTokenRepository,
         @inject('ICreditRepository') private creditRepo: ICreditRepository,
+        @inject(DI_TOKENS.UserRepository) private userRepo: IUserRepository,
     ) {}
 
     async execute(input: HandleWebhookInput) {
@@ -102,6 +106,15 @@ export class HandlePaymentWebhookUseCase {
             await this.creditRepo.updateBalance(transaction.userId, newBalance)
 
             await this.creditRepo.updateTransactionStatus(transaction.id, 'SUCCESSFUL')
+
+            try {
+                const user = await this.userRepo.findById(transaction.userId)
+                if (user?.email) {
+                    await sendCreditsPurchaseEmail(user.email, transaction.amount)
+                }
+            } catch (error) {
+                console.error('Failed to send credits purchase email', error)
+            }
 
             return { paymentToken, transaction: { ...transaction, status: 'SUCCESSFUL' } }
         }
